@@ -14,9 +14,10 @@
 # Placeholders may also go in -H values, e.g. -H 'CF-Access-Client-Id: {{bws:mail_relay_cf_id}}'.
 #
 # Remote broker: CRED_BROKER_BASE=https://broker-vpsde.mltz.tech. The Cloudflare Access service
-# token is read from CRED_BROKER_CF_ACCESS_FILE (default ~/.config/cred-broker/cf-access.json,
-# {"client_id","client_secret"}) and passed to curl through a config on a file descriptor, never
-# in argv. That token only admits you to the broker; upstream secrets stay on the broker.
+# token comes from CRED_BROKER_CF_ACCESS_ID + CRED_BROKER_CF_ACCESS_SECRET (cloud agents), else
+# from CRED_BROKER_CF_ACCESS_FILE (default ~/.config/cred-broker/cf-access.json,
+# {"client_id","client_secret"}). It is passed to curl through a config on a file descriptor,
+# never in argv. That token only admits you to the broker; upstream secrets stay on the broker.
 #
 # Output: upstream body on stdout; "upstream <status>" on stderr.
 # Exit:   0 upstream 2xx/3xx, 3 upstream 4xx/5xx, 4 broker refused (400/403/502), 1 other.
@@ -24,7 +25,9 @@
 # Needs: curl, python3. Never needs bws, pass or any token.
 set -euo pipefail
 
-BROKER="${CRED_BROKER_BASE:-http://127.0.0.1:18443}"
+# Cloud sandboxes have no local broker: Access credentials in the env imply the remote one.
+if [ -n "${CRED_BROKER_CF_ACCESS_ID:-}" ]; then _default=https://broker-vpsde.mltz.tech; else _default=http://127.0.0.1:18443; fi
+BROKER="${CRED_BROKER_BASE:-$_default}"
 BROKER="${BROKER%/}"
 ACCESS_FILE="${CRED_BROKER_CF_ACCESS_FILE:-$HOME/.config/cred-broker/cf-access.json}"
 
@@ -32,10 +35,13 @@ ACCESS_FILE="${CRED_BROKER_CF_ACCESS_FILE:-$HOME/.config/cred-broker/cf-access.j
 bcurl() {
   case "$BROKER" in
     https://*)
-      [ -r "$ACCESS_FILE" ] || { echo "remote broker needs $ACCESS_FILE (ask the human)" >&2; exit 1; }
+      if [ -z "${CRED_BROKER_CF_ACCESS_ID:-}" ] || [ -z "${CRED_BROKER_CF_ACCESS_SECRET:-}" ]; then
+        [ -r "$ACCESS_FILE" ] || { echo "remote broker needs CRED_BROKER_CF_ACCESS_ID/_SECRET or $ACCESS_FILE (ask the human)" >&2; exit 1; }
+      fi
       curl -K <(python3 - "$ACCESS_FILE" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
+import json, os, sys
+i, s = os.environ.get("CRED_BROKER_CF_ACCESS_ID"), os.environ.get("CRED_BROKER_CF_ACCESS_SECRET")
+d = {"client_id": i, "client_secret": s} if i and s else json.load(open(sys.argv[1]))
 q = lambda v: '"' + str(v).replace("\\", "\\\\").replace('"', '\\"') + '"'
 print("header = " + q("CF-Access-Client-Id: " + d["client_id"]))
 print("header = " + q("CF-Access-Client-Secret: " + d["client_secret"]))
@@ -46,7 +52,7 @@ PY
   esac
 }
 
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 cmd="${1:-}"; [ -n "$cmd" ] || usage 1; shift
 

@@ -9,7 +9,9 @@ description: Calls external HTTPS APIs (Cloudflare, Hetzner Cloud, GitHub, Tails
 
 **你是不可信的一方。** 不运行 `bws`、`pass`，不读 `~/.config/cred-broker/`，不设置或索要 `BWS_ACCESS_TOKEN` 或任何 API Token，不把占位符发往白名单外的主机。
 
-地址：`CRED_BROKER_BASE`，默认 `http://127.0.0.1:18443`（本机）。远程 broker：`https://broker-vpsde.mltz.tech`（vps-falkenstein，经 Cloudflare Access）。脚本自动从 `~/.config/cred-broker/cf-access.json` 取 Access service token（只用于进入 broker，不经 argv）；这个文件也不要读、不要打印。
+地址：`CRED_BROKER_BASE`，默认 `http://127.0.0.1:18443`（本机）。远程 broker：`https://broker-vpsde.mltz.tech`（vps-falkenstein，经 Cloudflare Access）。脚本自动取 Access service token（只用于进入 broker，不经 argv）：优先用环境变量 `CRED_BROKER_CF_ACCESS_ID` + `CRED_BROKER_CF_ACCESS_SECRET`（云端 agent），否则读 `~/.config/cred-broker/cf-access.json`。这两个变量和这个文件都不要读、不要打印。
+
+**云端沙箱里没有本机 broker**：设置了 `CRED_BROKER_CF_ACCESS_ID` 而没设 `CRED_BROKER_BASE` 时，脚本自动使用远程 broker，直接运行即可。
 
 ## 第一步：看白名单
 
@@ -53,7 +55,7 @@ curl -sS -X POST "$CRED_BROKER_BASE/proxy" -H 'Content-Type: application/json' -
 | 4，`broker refused (400)` | 非 HTTPS、缺占位符、header 不合法 | 修正请求 |
 | 4，`broker refused (502)` | Broker 取不到密钥或上游不可达 | 请用户检查 `cred-broker` 服务、`pass`、BWS |
 | 连接被拒 | Broker 未运行 | 请用户 `systemctl --user start cred-broker` |
-| 远程 `broker refused (401)` / Access 拒绝 | service token 文件缺失或过期 | 告诉用户 |
+| 远程 `broker refused (401)` / Access 拒绝 / `did not answer with JSON` | service token（环境变量或文件）缺失、错误或过期 | 告诉用户 |
 | 远程 502 | VPS 重启后 GPG 密钥未解锁 | 请用户 `ssh -t vpsde sudo cred-broker-unlock` |
 
 写操作（POST/PUT/PATCH/DELETE）只在目录允许且用户明确要求时执行，执行前复述将要改动什么。
