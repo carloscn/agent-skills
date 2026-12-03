@@ -10,13 +10,13 @@
 | GitHub | `gh_api` | `api.github.com` | `Authorization: Bearer` | 未实测 |
 | Tailscale | `ts_api` | `api.tailscale.com`，path `/api/v2/` | `Authorization: Bearer` | 未实测 |
 
-`policy_key` 以 `scripts/broker.sh catalog` 的实际输出为准，上表只是常用命名。
+`policy_key` 以 `python3 scripts/broker.py catalog` 的实际输出为准，上表只是常用命名。
 
 ### Cloudflare
 
 ```bash
-scripts/broker.sh call GET 'https://api.cloudflare.com/client/v4/zones?per_page=50' cf_api
-scripts/broker.sh call GET "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?per_page=100" cf_api
+python3 scripts/broker.py call GET 'https://api.cloudflare.com/client/v4/zones?per_page=50' cf_api
+python3 scripts/broker.py call GET "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?per_page=100" cf_api
 ```
 
 - 响应形如 `{"success":…, "errors":[…], "result":…}`，先看 `success`。
@@ -25,8 +25,8 @@ scripts/broker.sh call GET "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/
 ### Hetzner Cloud
 
 ```bash
-scripts/broker.sh call GET 'https://api.hetzner.cloud/v1/servers?per_page=50' hcloud_api
-scripts/broker.sh call GET 'https://api.hetzner.cloud/v1/firewalls' hcloud_api
+python3 scripts/broker.py call GET 'https://api.hetzner.cloud/v1/servers?per_page=50' hcloud_api
+python3 scripts/broker.py call GET 'https://api.hetzner.cloud/v1/firewalls' hcloud_api
 ```
 
 Token 属于某个 Project，只能看到该 Project 的资源。分页看响应里的 `meta.pagination`。
@@ -34,7 +34,7 @@ Token 属于某个 Project，只能看到该 Project 的资源。分页看响应
 ### mail-relay（三个占位符）
 
 ```bash
-scripts/broker.sh call GET https://mail-relay.mltz.tech/healthz mail_relay_token \
+python3 scripts/broker.py call GET https://mail-relay.mltz.tech/healthz mail_relay_token \
   -H 'CF-Access-Client-Id: {{bws:mail_relay_cf_id}}' \
   -H 'CF-Access-Client-Secret: {{bws:mail_relay_cf_secret}}' \
   -H 'User-Agent: cred-broker-agent/1'

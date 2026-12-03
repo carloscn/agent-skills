@@ -40,6 +40,31 @@ def broker_base():
     return base
 
 
+def read_access_file(path):
+    """(client_id, client_secret) from a JSON file {"client_id","client_secret"} or from
+    KEY=value lines (CRED_BROKER_CF_ACCESS_ID=..., CRED_BROKER_CF_ACCESS_SECRET=...; also
+    `export KEY=...` and PowerShell `$env:KEY = "..."`)."""
+    with open(path, encoding="utf-8-sig") as f:
+        text = f.read()
+    try:
+        d = json.loads(text)
+        return d["client_id"], d["client_secret"]
+    except ValueError:
+        pass
+    kv = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        for prefix in ("export ", "$env:"):
+            if line.startswith(prefix):
+                line = line[len(prefix):]
+        k, sep, v = line.partition("=")
+        if sep:
+            kv[k.strip()] = v.strip().strip("\"'")
+    return kv["CRED_BROKER_CF_ACCESS_ID"], kv["CRED_BROKER_CF_ACCESS_SECRET"]
+
+
 def broker_headers(base):
     h = {"Content-Type": "application/json", "User-Agent": UA}
     if base.startswith("https://"):
@@ -51,13 +76,13 @@ def broker_headers(base):
             path = os.path.expanduser(os.environ.get(
                 "CRED_BROKER_CF_ACCESS_FILE", "~/.config/cred-broker/cf-access.json"))
             try:
-                with open(path) as f:
-                    d = json.load(f)
-            except (OSError, ValueError):
+                cid, csec = read_access_file(path)
+                d = {"client_id": cid, "client_secret": csec}
+            except (OSError, ValueError, KeyError):
                 sys.exit("error: remote broker needs CRED_BROKER_CF_ACCESS_ID/_SECRET or %s"
                          " (ask the user)" % path)
-        h["CF-Access-Client-Id"] = d["client_id"]
-        h["CF-Access-Client-Secret"] = d["client_secret"]
+        h["CF-Access-Client-Id"] = d["client_id"].strip()
+        h["CF-Access-Client-Secret"] = d["client_secret"].strip()
     return h
 
 
@@ -94,6 +119,11 @@ def via_broker(method, path, body=None):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles default to a legacy code page
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     p = argparse.ArgumentParser()
     p.add_argument("--subject")
     p.add_argument("--text-file", help="plain-text body (default: stdin)")
@@ -108,7 +138,10 @@ def main():
 
     if not a.subject:
         p.error("--subject is required")
-    text = open(a.text_file, encoding="utf-8").read() if a.text_file else sys.stdin.read()
+    if a.text_file:
+        text = open(a.text_file, encoding="utf-8").read()
+    else:  # bytes, so a Windows console code page cannot garble UTF-8 input
+        text = sys.stdin.buffer.read().decode("utf-8", "replace")
     body = {"subject": a.subject, "text": text}
     if a.html_file:
         body["html"] = open(a.html_file, encoding="utf-8").read()
