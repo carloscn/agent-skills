@@ -62,3 +62,4 @@ ln -snf "$(pwd)/markdown-to-docx" ~/.cursor/skills/markdown-to-docx
 | Skill | 说明 |
 |-------|------|
 | [markdown-to-docx](markdown-to-docx/) | Markdown → Word（Mermaid 图 + `$` 公式 → OMML） |
+| [cred-broker](cred-broker/) | 经本地 cred-broker 调用 Cloudflare / Hetzner 等 API，Agent 不持有 Token |
