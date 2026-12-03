@@ -14,7 +14,8 @@ relay's bearer token and Access service token (`{{bws:mail_relay_*}}`). Broker a
 `CRED_BROKER_BASE` (default `http://127.0.0.1:18443`; remote: `https://broker-vpsde.mltz.tech`).
 The remote broker admits you with a Cloudflare Access service token from
 `CRED_BROKER_CF_ACCESS_ID` + `CRED_BROKER_CF_ACCESS_SECRET` (cloud agents: environment secrets)
-or else `~/.config/cred-broker/cf-access.json`. When `CRED_BROKER_CF_ACCESS_ID` is set and
+or else the file `CRED_BROKER_CF_ACCESS_FILE` (default `~/.config/cred-broker/cf-access.json`; JSON
+or the two variables as `KEY=value` lines). When `CRED_BROKER_CF_ACCESS_ID` is set and
 `CRED_BROKER_BASE` is not, the script uses the remote broker by itself, so in a cloud sandbox
 just run it. Never print those variables. Don't look for or ask for mail tokens.
 
@@ -47,6 +48,8 @@ Run it from this skill's directory, or give the script's full path (in a clone o
 `github.com/carloscn/agent-skills` it is `send-summary-mail/scripts/send_mail.py`). Needs only
 `python3`; the sandbox must be allowed to reach `broker-vpsde.mltz.tech` over HTTPS. On success (relay HTTP 2xx,
 usually 202) it prints `sent: {"ok": true, "id": "..."}`.
+On Windows use `python` (or `py`) and `scripts\send_mail.py`, put the body in a UTF-8 file under
+`%TEMP%` (no `/tmp`) and pass it with `--text-file`; don't pipe Chinese text through PowerShell.
 `python3 scripts/send_mail.py --check` only calls `/healthz` (sends nothing): use it if unsure the path works.
 
 ## Errors

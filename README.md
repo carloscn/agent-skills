@@ -62,5 +62,5 @@ ln -snf "$(pwd)/markdown-to-docx" ~/.cursor/skills/markdown-to-docx
 | Skill | 说明 |
 |-------|------|
 | [markdown-to-docx](markdown-to-docx/) | Markdown → Word（Mermaid 图 + `$` 公式 → OMML） |
-| [cred-broker](cred-broker/) | 经本地 cred-broker 调用 Cloudflare / Hetzner 等 API，Agent 不持有 Token |
+| [cred-broker](cred-broker/) | 经 cred-broker（本机或远程）调用 Cloudflare / Hetzner 等 API，Agent 不持有 Token；`broker.py` 支持 Linux / macOS / Windows |
 | [send-summary-mail](send-summary-mail/) | 经 cred-broker 和 mail-relay 把总结发到主人邮箱（本机或云端 agent，Agent 不持有邮件 Token） |
