@@ -9,7 +9,7 @@ description: Calls external HTTPS APIs (Cloudflare, Hetzner Cloud, GitHub, Tails
 
 **你是不可信的一方。** 不运行 `bws`、`pass`，不读 `~/.config/cred-broker/`，不设置或索要 `BWS_ACCESS_TOKEN` 或任何 API Token，不把占位符发往白名单外的主机。
 
-地址：`CRED_BROKER_BASE`，默认 `http://127.0.0.1:18443`。
+地址：`CRED_BROKER_BASE`，默认 `http://127.0.0.1:18443`（本机）。远程 broker：`https://broker-vpsde.mltz.tech`（vps-falkenstein，经 Cloudflare Access）。脚本自动从 `~/.config/cred-broker/cf-access.json` 取 Access service token（只用于进入 broker，不经 argv）；这个文件也不要读、不要打印。
 
 ## 第一步：看白名单
 
@@ -27,7 +27,7 @@ scripts/broker.sh call GET 'https://api.cloudflare.com/client/v4/zones?per_page=
 
 - stdout 是上游响应体（JSON 时可直接 `python3 -m json.tool`）；stderr 一行 `upstream <status>`。
 - 默认注入 `Authorization: Bearer {{bws:KEY}}`。其他形式用 `--scheme`（`""` 为裸值）和 `--header`，例如 `--header X-Auth-Token --scheme ""`。
-- 额外非机密 header：`-H 'Name: value'`；请求体：`--data '<json>'`（仅当该 key 允许此 method）。
+- 额外 header：`-H 'Name: value'`；值里也可以放占位符，一次请求可用多个 key（如 mail-relay：`-H 'CF-Access-Client-Id: {{bws:mail_relay_cf_id}}'`）；请求体：`--data '<json>'`（仅当该 key 允许此 method）。
 - `--raw` 打印 Broker 的完整信封 `{status, headers, body}`。
 
 不用脚本时，直接 POST：
@@ -53,6 +53,8 @@ curl -sS -X POST "$CRED_BROKER_BASE/proxy" -H 'Content-Type: application/json' -
 | 4，`broker refused (400)` | 非 HTTPS、缺占位符、header 不合法 | 修正请求 |
 | 4，`broker refused (502)` | Broker 取不到密钥或上游不可达 | 请用户检查 `cred-broker` 服务、`pass`、BWS |
 | 连接被拒 | Broker 未运行 | 请用户 `systemctl --user start cred-broker` |
+| 远程 `broker refused (401)` / Access 拒绝 | service token 文件缺失或过期 | 告诉用户 |
+| 远程 502 | VPS 重启后 GPG 密钥未解锁 | 请用户 `ssh -t vpsde sudo cred-broker-unlock` |
 
 写操作（POST/PUT/PATCH/DELETE）只在目录允许且用户明确要求时执行，执行前复述将要改动什么。
 

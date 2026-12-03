@@ -4,7 +4,8 @@
 
 | 服务 | 典型 `policy_key` | Host | 注入方式 | 状态 |
 |------|------|------|------|------|
-| Cloudflare | `cf_api` | `api.cloudflare.com`，path `/client/v4/` | `Authorization: Bearer` | 2026-12-03 实测通过（列 zone） |
+| Cloudflare | `cf_api` | `api.cloudflare.com`，path `/client/v4/` | `Authorization: Bearer` | 2026-12-03 实测通过（本机与远程，列 zone） |
+| mail-relay | `mail_relay_token` + `mail_relay_cf_id` + `mail_relay_cf_secret` | `mail-relay.mltz.tech`，`/healthz` `/send` | 三个 header | 2026-12-03 实测 `/healthz`（本机与远程） |
 | Hetzner Cloud | `hcloud_api` | `api.hetzner.cloud`，path `/v1/` | `Authorization: Bearer` | 未实测（尚无白名单条目） |
 | GitHub | `gh_api` | `api.github.com` | `Authorization: Bearer` | 未实测 |
 | Tailscale | `ts_api` | `api.tailscale.com`，path `/api/v2/` | `Authorization: Bearer` | 未实测 |
@@ -29,6 +30,21 @@ scripts/broker.sh call GET 'https://api.hetzner.cloud/v1/firewalls' hcloud_api
 ```
 
 Token 属于某个 Project，只能看到该 Project 的资源。分页看响应里的 `meta.pagination`。
+
+### mail-relay（三个占位符）
+
+```bash
+scripts/broker.sh call GET https://mail-relay.mltz.tech/healthz mail_relay_token \
+  -H 'CF-Access-Client-Id: {{bws:mail_relay_cf_id}}' \
+  -H 'CF-Access-Client-Secret: {{bws:mail_relay_cf_secret}}' \
+  -H 'User-Agent: cred-broker-agent/1'
+```
+
+发信用 `send-summary-mail` skill（`send_mail.py` 走同一个 broker）。必须带非默认 `User-Agent`，否则 Cloudflare 浏览器完整性检查返回 1010。
+
+## 远程 broker（vps-falkenstein）
+
+`CRED_BROKER_BASE=https://broker-vpsde.mltz.tech`，2026-12-03 实测：没有 service token 时边缘 403；有 token 时 catalog、Cloudflare 列 zone、mail-relay `/healthz` 都正常，策略拒绝与本机一致。broker 自己再校验 `Cf-Access-Jwt-Assertion`。
 
 ## 给用户添加新服务
 

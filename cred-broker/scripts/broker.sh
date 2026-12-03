@@ -11,6 +11,13 @@
 #   --data <JSON>     Request body string (only if the policy allows the method)
 #   --raw             Print the broker's full JSON envelope instead of the body
 #
+# Placeholders may also go in -H values, e.g. -H 'CF-Access-Client-Id: {{bws:mail_relay_cf_id}}'.
+#
+# Remote broker: CRED_BROKER_BASE=https://broker-vpsde.mltz.tech. The Cloudflare Access service
+# token is read from CRED_BROKER_CF_ACCESS_FILE (default ~/.config/cred-broker/cf-access.json,
+# {"client_id","client_secret"}) and passed to curl through a config on a file descriptor, never
+# in argv. That token only admits you to the broker; upstream secrets stay on the broker.
+#
 # Output: upstream body on stdout; "upstream <status>" on stderr.
 # Exit:   0 upstream 2xx/3xx, 3 upstream 4xx/5xx, 4 broker refused (400/403/502), 1 other.
 #
@@ -18,6 +25,26 @@
 set -euo pipefail
 
 BROKER="${CRED_BROKER_BASE:-http://127.0.0.1:18443}"
+BROKER="${BROKER%/}"
+ACCESS_FILE="${CRED_BROKER_CF_ACCESS_FILE:-$HOME/.config/cred-broker/cf-access.json}"
+
+# curl to the broker; for an https broker, add the Access service-token headers.
+bcurl() {
+  case "$BROKER" in
+    https://*)
+      [ -r "$ACCESS_FILE" ] || { echo "remote broker needs $ACCESS_FILE (ask the human)" >&2; exit 1; }
+      curl -K <(python3 - "$ACCESS_FILE" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+q = lambda v: '"' + str(v).replace("\\", "\\\\").replace('"', '\\"') + '"'
+print("header = " + q("CF-Access-Client-Id: " + d["client_id"]))
+print("header = " + q("CF-Access-Client-Secret: " + d["client_secret"]))
+PY
+) -A cred-broker-agent/1 "$@" ;;
+    http://127.0.0.1:*|http://localhost:*) curl "$@" ;;
+    *) echo "CRED_BROKER_BASE must be https:// or a loopback http:// URL" >&2; exit 1 ;;
+  esac
+}
 
 usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
@@ -26,9 +53,15 @@ cmd="${1:-}"; [ -n "$cmd" ] || usage 1; shift
 case "$cmd" in
   -h|--help) usage 0 ;;
   catalog)
-    curl -sS -m 10 "$BROKER/catalog" | python3 -c '
+    bcurl -sS -m 20 "$BROKER/catalog" | python3 -c '
 import json, sys
-secrets = json.load(sys.stdin).get("secrets", [])
+try:
+    doc = json.load(sys.stdin)
+except ValueError:
+    print("broker did not answer with JSON (Access refused? broker down?)", file=sys.stderr); sys.exit(1)
+if "error" in doc:
+    print("broker refused: %s" % doc["error"], file=sys.stderr); sys.exit(4)
+secrets = doc.get("secrets", [])
 if not secrets:
     print("catalog is empty: ask the human to add an allowlist entry and run `cred-broker init`", file=sys.stderr)
     sys.exit(4)
@@ -70,7 +103,7 @@ if body is not None:
     headers.setdefault("Content-Type", "application/json")
 print(json.dumps({"method": e["METHOD"], "url": e["URL"], "headers": headers, "body": body}))
 ' "${extra[@]+"${extra[@]}"}")
-    resp=$(curl -sS -m 60 -X POST "$BROKER/proxy" -H 'Content-Type: application/json' \
+    resp=$(bcurl -sS -m 60 -X POST "$BROKER/proxy" -H 'Content-Type: application/json' \
       -d "$payload" -w '\n%{http_code}')
     RAW="$raw" python3 -c '
 import json, os, sys
